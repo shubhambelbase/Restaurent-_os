@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Resto-OS v6 (Secure)</title>
+    
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --bg: #f8fafc;
+            --text: #0f172a;
+            --surface: #ffffff;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        body { background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* UTILS */
+        .hidden { display: none !important; }
+        .full-screen { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; }
+        .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; padding-bottom: 80px; }
+        .center-box { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; padding: 20px; text-align: center; }
+
+        /* UI ELEMENTS */
+        .btn { padding: 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s; width: 100%; }
+        .btn:active { transform: scale(0.98); }
+        .btn-primary { background: var(--text); color: white; }
+        .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .btn-danger { background: #fee2e2; color: #ef4444; }
+        
+        input, select { padding: 12px; border: 1px solid var(--border); border-radius: 8px; outline: none; width: 100%; background: white; margin-bottom: 10px; }
+        input:focus { border-color: var(--primary); }
+
+        .card { background: var(--surface); padding: 15px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        
+        header { background: var(--surface); padding: 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05); z-index: 10;}
+        .logo { font-weight: 900; font-size: 1.2rem; letter-spacing: -0.5px; color: var(--primary); }
+
+        /* PIN INPUT */
+        .pin-input { font-size: 2rem; letter-spacing: 10px; text-align: center; font-family: monospace; }
+
+        /* TABS */
+        .tabs { display: flex; gap: 10px; padding: 10px; background: white; overflow-x: auto; border-bottom: 1px solid var(--border); }
+        .tab-btn { padding: 6px 14px; border-radius: 20px; background: var(--bg); color: #64748b; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+        .tab-btn.active { background: var(--text); color: white; }
+
+        /* LISTS & STATS */
+        .menu-list-item { display: flex; justify-content: space-between; align-items: center; background: white; padding: 15px; border-bottom: 1px solid var(--border); }
+        .category-header { font-size: 1.1rem; font-weight: 800; color: var(--text); margin: 25px 0 10px 0; padding-left: 10px; border-left: 4px solid var(--primary); line-height: 1; }
+        .bar-container { display: flex; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
+        .bar-label { width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .bar-bg { flex: 1; background: #f1f5f9; height: 8px; border-radius: 4px; margin: 0 10px; position: relative; }
+        .bar-fill { background: var(--primary); height: 100%; border-radius: 4px; width: 0%; transition: width 0.5s; }
+        .add-btn-small { background: var(--bg); border: 1px solid var(--border); width: 35px; height: 35px; border-radius: 50%; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; color: var(--primary); cursor: pointer; }
+
+        /* CART & MODALS */
+        .cart-bar { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 400px; background: var(--text); color: white; padding: 15px 25px; border-radius: 50px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3); z-index: 50; cursor: pointer; }
+        dialog { border: none; border-radius: 16px; width: 90%; max-width: 400px; margin: auto; padding: 0; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        dialog::backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(2px); }
+        .modal-head { padding: 15px; border-bottom: 1px solid var(--border); font-weight: bold; display: flex; justify-content: space-between; background: #f8fafc; }
+        .modal-body { padding: 20px; max-height: 60vh; overflow-y: auto; }
+
+        /* STATUS BAR */
+        #debug-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #ef4444; color: white; font-size: 0.7rem; padding: 2px 10px; text-align: center; display: none; z-index: 1000; }
+    </style>
+</head>
+<body>
+
+    <div id="debug-bar">Connection Error</div>
+    <div id="toast-box" style="position:fixed; top:20px; left:50%; transform:translateX(-50%); z-index:99; display:flex; flex-direction:column; gap:5px;"></div>
+
+    <main id="view-landing" class="full-screen center-box" style="background:#0f172a; color:white;">
+        <div style="max-width: 300px; width:100%">
+            <h1 style="font-size:3rem; margin-bottom:10px;">🔒</h1>
+            <h2 style="margin-bottom:10px;">Resto-OS v6</h2>
+            <div id="landing-loader" class="hidden" style="color:#94a3b8; margin-bottom: 20px;">Connecting...</div>
+            <div id="landing-btns" style="display:grid; gap:15px;">
+                <button class="btn" style="background:white; color:black" onclick="checkAdminAuth()">Start as Owner</button>
+                <button class="btn btn-ghost" style="color:white; border-color:#334155" onclick="$('join-modal').showModal()">Join as Customer</button>
+            </div>
+        </div>
+    </main>
+
+    <main id="view-setup" class="full-screen center-box hidden" style="background:#f8fafc;">
+        <div class="card" style="width:100%; max-width:350px; padding:30px;">
+            <h2>Create Admin PIN</h2>
+            <p style="color:#64748b; margin-bottom:20px;">Set a secure PIN to protect your sales data.</p>
+            <input type="password" inputmode="numeric" id="setup-pin" class="pin-input" placeholder="****" maxlength="4">
+            <button class="btn btn-primary" onclick="setupPassword()">Save & Start</button>
+        </div>
+    </main>
+
+    <main id="view-login" class="full-screen center-box hidden" style="background:#f8fafc;">
+        <div class="card" style="width:100%; max-width:350px; padding:30px;">
+            <h2>Admin Locked</h2>
+            <p style="color:#64748b; margin-bottom:20px;">Enter your PIN to access the dashboard.</p>
+            <input type="password" inputmode="numeric" id="login-pin" class="pin-input" placeholder="****" maxlength="4">
+            <button class="btn btn-primary" onclick="attemptLogin()">Unlock</button>
+            <p style="margin-top:20px; font-size:0.8rem; color:#ef4444; cursor:pointer;" onclick="factoryReset()">Forgot PIN? (Reset All)</p>
+        </div>
+    </main>
+
+    <main id="view-admin" class="full-screen hidden">
+        <header>
+            <div class="logo">Manager</div>
+            <div style="font-size:0.8rem;">ID: <b id="host-id-disp" style="color:var(--primary)">...</b></div>
+        </header>
+
+        <div class="tabs">
+            <div id="tab-btn-orders" class="tab-btn active" onclick="switchAdminTab('orders')">Orders</div>
+            <div id="tab-btn-stats" class="tab-btn" onclick="switchAdminTab('stats'); initDateFilter()">History</div>
+            <div id="tab-btn-menu" class="tab-btn" onclick="switchAdminTab('menu')">Menu</div>
+            <div id="tab-btn-settings" class="tab-btn" onclick="switchAdminTab('settings')">Settings</div>
+        </div>
+
+        <div id="tab-orders" class="scroll-y">
+            <div style="padding:15px; display:flex; justify-content:space-between; align-items: center;">
+                <h3>Active Orders</h3>
+                <span id="revenue-disp" style="background:#dcfce7; color:#166534; padding:4px 8px; border-radius:6px; font-weight:bold; font-size:0.9rem;">0</span>
+            </div>
+            <div id="kds-container" style="padding:15px;"></div>
+        </div>
+
+        <div id="tab-stats" class="scroll-y hidden" style="padding:15px;">
+            <div class="card" style="border-left: 5px solid var(--primary);">
+                <label style="font-size:0.8rem; font-weight:bold;">DATE:</label>
+                <input type="date" id="history-date-picker" onchange="renderStats()" style="margin-top:5px; font-weight:bold;">
+            </div>
+            <div class="card">
+                <h3>Sales Summary</h3>
+                <h1 style="font-size:2.5rem; color:#166534" id="stats-day-total">0</h1>
+                <p id="stats-day-count" style="color:#64748b; font-size:0.9rem">0 Orders</p>
+                <button class="btn btn-primary" style="margin-top:15px;" onclick="downloadReport()">📥 Download Day Report</button>
+            </div>
+            <div class="card">
+                <h3>Top Sellers</h3>
+                <div id="stats-bars" style="margin-top:15px"></div>
+            </div>
+            <div class="card">
+                <h3>Order Log</h3>
+                <div id="history-list" style="max-height: 200px; overflow-y:auto;"></div>
+            </div>
+        </div>
+
+        <div id="tab-menu" class="scroll-y hidden" style="padding:15px;">
+            <h3>Menu Manager</h3>
+            <div class="card">
+                <div style="display:grid; gap:10px;">
+                    <input id="new-item-name" placeholder="Item Name">
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                        <input id="new-item-price" type="number" placeholder="Price">
+                        <input id="new-item-cat" list="cat-suggestions" placeholder="Category">
+                        <datalist id="cat-suggestions"><option value="Snacks"><option value="Drinks"></datalist>
+                    </div>
+                    <button class="btn btn-primary" onclick="addMenuItem()">Add Item</button>
+                </div>
+            </div>
+            <div id="menu-editor-list"></div>
+        </div>
+
+        <div id="tab-settings" class="scroll-y hidden" style="padding:15px;">
+            <div class="card">
+                <h4>Table QR Generator</h4>
+                <div style="display:flex; gap:10px; margin-top:10px;">
+                    <input type="number" id="gen-table-num" placeholder="Table No.">
+                    <button class="btn btn-primary" onclick="generateTableQR()">Generate</button>
+                </div>
+                <div id="table-qr-display" style="text-align:center; padding:15px; display:none;">
+                    <div id="qrcode-table" style="display:inline-block; padding:10px; background:white;"></div>
+                </div>
+            </div>
+            <button class="btn btn-ghost" onclick="logout()" style="width:100%; margin-bottom:10px">🔒 Lock / Logout</button>
+            <button class="btn btn-danger" onclick="factoryReset()" style="width:100%">⚠️ Factory Reset</button>
+        </div>
+    </main>
+
+    <main id="view-customer" class="full-screen hidden">
+        <header>
+            <div class="logo">Menu</div>
+            <div class="btn btn-ghost" style="padding:5px 12px; font-size:0.8rem" onclick="showTracker()">Status</div>
+        </header>
+        <div style="padding:15px; background:#f1f5f9; border-bottom:1px solid #e2e8f0;">
+            <h2 style="font-size:1.5rem;">Table <span id="cust-table-num">?</span></h2>
+        </div>
+        <div id="cust-menu-list" class="scroll-y" style="padding:0 15px;"></div>
+        <div id="cart-float" class="cart-bar hidden" onclick="openCartModal()">
+            <div style="display:flex; align-items:center;">
+                <span id="cart-qty" style="background:white; color:black; padding:2px 8px; border-radius:10px; font-weight:bold; margin-right:10px;">0</span>
+                <span>View Order</span>
+            </div>
+            <span id="cart-total" style="font-weight:bold;">0</span>
+        </div>
+    </main>
+
+    <dialog id="join-modal">
+        <div class="modal-head">Connect <span onclick="$('join-modal').close()" style="cursor:pointer">✕</span></div>
+        <div class="modal-body" style="display:grid; gap:10px;">
+            <input id="join-id" placeholder="Kitchen ID (RES-XXXX)" style="text-transform:uppercase; text-align:center">
+            <input id="join-table" type="number" placeholder="Table Number" style="text-align:center">
+            <button class="btn btn-primary" onclick="connectToKitchen()">Join</button>
+        </div>
+    </dialog>
+    <dialog id="cart-modal">
+        <div class="modal-head">Your Selection <span onclick="$('cart-modal').close()" style="cursor:pointer">✕</span></div>
+        <div class="modal-body">
+            <ul id="cart-items-list" style="list-style:none;"></ul>
+            <div style="text-align:right; font-size:1.2rem; font-weight:bold; margin-top:20px;">Total: <span id="cart-modal-total">0</span></div>
+            <button class="btn btn-primary" style="width:100%; margin-top:15px;" onclick="submitOrder()">Confirm Order</button>
+        </div>
+    </dialog>
+    <dialog id="track-modal">
+        <div class="modal-head">Status <span onclick="$('track-modal').close()" style="cursor:pointer">✕</span></div>
+        <div class="modal-body" id="tracker-steps" style="text-align:center;"></div>
+        <div style="padding:15px; text-align:center;"><button class="btn btn-primary" style="width:100%" onclick="$('track-modal').close()">OK</button></div>
+    </dialog>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const logError = (msg) => { $('debug-bar').style.display='block'; $('debug-bar').innerText = msg; };
+        const toast = (msg) => {
+            const el = document.createElement('div');
+            el.style.cssText = "background:#333; color:white; padding:8px 15px; border-radius:20px; font-size:0.8rem; box-shadow:0 4px 6px rgba(0,0,0,0.1)";
+            el.innerText = msg;
+            $('toast-box').appendChild(el);
+            setTimeout(()=>el.remove(), 2500);
+        };
+        const formatMoney = (n) => n.toFixed(0); 
+
+        // CHECK PROTOCOL
+        if(window.location.protocol === 'file:') alert("Please use Live Server or host online.");
+
+        let app = {
+            role: null, id: null, conn: null, peers: {}, 
+            menu: [{ id: 1, name: 'Veg Momo', price: 100, category: 'Momos' }, { id: 2, name: 'Coke', price: 60, category: 'Drinks' }],
+            orders: [], history: [], cart: [], activeOrder: null, table: null
+        };
+
+        const playChime = () => {
+            try {
+                const a = new (window.AudioContext || window.webkitAudioContext)();
+                const o = a.createOscillator(); const g = a.createGain();
+                o.connect(g); g.connect(a.destination); o.frequency.setValueAtTime(600, a.currentTime);
+                g.gain.linearRampToValueAtTime(0.1, a.currentTime); g.gain.exponentialRampToValueAtTime(0.01, a.currentTime+0.5);
+                o.start(); o.stop(a.currentTime+0.6);
+            } catch(e) { }
+        };
+
+        // --- AUTHENTICATION & SECURITY (NEW) ---
+        function checkAdminAuth() {
+            const storedPin = localStorage.getItem('resto_admin_pin');
+            if(!storedPin) {
+                switchView('view-setup');
+            } else {
+                switchView('view-login');
+            }
+        }
+
+        function setupPassword() {
+            const pin = $('setup-pin').value;
+            if(pin.length < 4) return alert("PIN must be 4 digits");
+            localStorage.setItem('resto_admin_pin', btoa(pin)); // Simple encoding
+            initHost();
+        }
+
+        function attemptLogin() {
+            const pin = $('login-pin').value;
+            const stored = atob(localStorage.getItem('resto_admin_pin'));
+            if(pin === stored) {
+                $('login-pin').value = ""; // Clear input
+                initHost();
+            } else {
+                alert("Wrong PIN");
+                $('login-pin').value = "";
+            }
+        }
+
+        function logout() {
+            location.reload(); // Hard refresh to lock
+        }
+
+        // --- ADMIN FUNCTIONS ---
+        function initHost() {
+            app.role = 'admin'; 
+            loadData();
+            
+            let shortId = localStorage.getItem('resto_v6_host_id');
+            if(!shortId) {
+                const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+                shortId = "RES-";
+                for(let i=0; i<4; i++) shortId += chars.charAt(Math.floor(Math.random() * chars.length));
+                localStorage.setItem('resto_v6_host_id', shortId);
+            }
+            
+            $('landing-btns').classList.add('hidden');
+            $('landing-loader').classList.remove('hidden');
+
+            const peer = new Peer(shortId);
+            
+            peer.on('open', (id) => {
+                app.id = id; $('host-id-disp').innerText = id;
+                switchView('view-admin'); renderAdminOrders(); renderMenuEditor();
+            });
+            peer.on('error', (err) => { logError("Connection Failed"); $('landing-loader').innerText = "Error."; });
+            peer.on('connection', (c) => {
+                c.on('open', () => { app.peers[c.peer]=c; c.send({type:'SYNC_MENU', data:app.menu}); });
+                c.on('data', (d) => { if(d.type==='NEW_ORDER') handleNewOrder(d, c.peer); });
+            });
+        }
+
+        function handleNewOrder(data, peerId) {
+            playChime();
+            const order = { ...data, id: Date.now(), status: 'pending', peerId };
+            app.orders.push(order); saveData(); renderAdminOrders(); toast(`New Order Table ${order.table}`);
+        }
+
+        function updateStatus(oid, stat) {
+            const index = app.orders.findIndex(x=>x.id===oid);
+            if(index > -1) {
+                const o = app.orders[index];
+                if(stat === 'paid') {
+                    o.status = 'paid'; app.history.push(o); app.orders.splice(index, 1);
+                } else { o.status = stat; }
+                saveData(); renderAdminOrders(); 
+                if(app.peers[o.peerId]) app.peers[o.peerId].send({type:'STATUS_UPDATE', status:stat, orderId:oid}); 
+            }
+        }
+
+        function renderAdminOrders() {
+            const currentRev = app.orders.reduce((acc, o) => acc + o.total, 0);
+            $('revenue-disp').innerText = formatMoney(currentRev);
+            const div = $('kds-container'); div.innerHTML = '';
+            if(app.orders.length === 0) div.innerHTML = "<div style='text-align:center; color:#94a3b8; margin-top:50px'>No active orders</div>";
+            app.orders.slice().reverse().forEach(o => {
+                const el = document.createElement('div'); el.className = 'card';
+                el.style.borderLeft = `5px solid ${o.status==='pending'?'#ef4444':o.status==='cooking'?'#f59e0b':'#10b981'}`;
+                let actionBtn = "";
+                if(o.status==='pending') actionBtn = `<button class="btn btn-primary" onclick="updateStatus(${o.id},'cooking')">Accept</button>`;
+                else if(o.status==='cooking') actionBtn = `<button class="btn btn-success" onclick="updateStatus(${o.id},'ready')">Ready</button>`;
+                else if(o.status==='ready') actionBtn = `<button class="btn btn-ghost" onclick="updateStatus(${o.id},'paid')">Clear</button>`;
+                el.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:10px;"><b>Table ${o.table}</b> <span>${formatMoney(o.total)}</span></div>
+                <div style="font-size:0.9rem; margin-bottom:15px; border-bottom:1px dashed #eee; padding-bottom:10px;">${o.items.map(i=>`<div>${i.qty}x ${i.name}</div>`).join('')}</div><div>${actionBtn}</div>`;
+                div.appendChild(el);
+            });
+        }
+
+        // --- ANALYTICS ---
+        function initDateFilter() { $('history-date-picker').value = new Date().toISOString().split('T')[0]; renderStats(); }
+        function getFilteredHistory() {
+            const selectedDate = $('history-date-picker').value;
+            return app.history.filter(o => new Date(o.id).toISOString().split('T')[0] === selectedDate);
+        }
+        function renderStats() {
+            const data = getFilteredHistory();
+            $('stats-day-total').innerText = formatMoney(data.reduce((acc, o) => acc + o.total, 0));
+            $('stats-day-count').innerText = `${data.length} Orders`;
+            
+            const itemCounts = {}; data.forEach(o => o.items.forEach(i => itemCounts[i.name] = (itemCounts[i.name] || 0) + i.qty));
+            const sorted = Object.entries(itemCounts).sort((a,b) => b[1] - a[1]);
+            const max = sorted.length ? sorted[0][1] : 1;
+            
+            const bars = $('stats-bars'); bars.innerHTML = sorted.length ? "" : "<p style='color:#ccc'>No data.</p>";
+            sorted.forEach(([name, count]) => {
+                bars.innerHTML += `<div class="bar-container"><div class="bar-label">${name}</div><div class="bar-bg"><div class="bar-fill" style="width:${(count/max)*100}%"></div></div><div class="bar-val">${count}</div></div>`;
+            });
+
+            const list = $('history-list'); list.innerHTML = "";
+            data.slice().reverse().forEach(o => list.innerHTML += `<div class="history-item"><span><b>Tb ${o.table}</b> (${new Date(o.id).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})</span><span>${formatMoney(o.total)}</span></div>`);
+        }
+
+        function downloadReport() {
+            const data = getFilteredHistory(); if(!data.length) return alert("No data.");
+            let csv = "Date,Time,Order_ID,Table,Item_Name,Quantity,Price,Order_Total\n";
+            data.forEach(o => {
+                o.items.forEach(i => csv += `${$('history-date-picker').value},${new Date(o.id).toLocaleTimeString()},${o.id},${o.table},${i.name},${i.qty},${i.price},${o.total}\n`);
+            });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+            a.download = `Report_${$('history-date-picker').value}.csv`; a.click();
+        }
+
+        // --- MENU EDITOR ---
+        function addMenuItem() {
+            const name = $('new-item-name').value; const price = parseFloat($('new-item-price').value); const cat = $('new-item-cat').value || 'Others';
+            if(name && price) { app.menu.push({ id: Date.now(), name, price, category: cat }); $('new-item-name').value=''; $('new-item-price').value=''; saveData(); renderMenuEditor(); }
+        }
+        function deleteMenuItem(id) { if(confirm("Delete?")) { app.menu = app.menu.filter(x => x.id !== id); saveData(); renderMenuEditor(); } }
+        function renderMenuEditor() {
+            const list = $('menu-editor-list'); list.innerHTML = '';
+            app.menu.forEach(i => {
+                const el = document.createElement('div'); el.className = 'card'; el.style.padding="10px"; el.style.display="flex"; el.style.justifyContent="space-between";
+                el.innerHTML = `<span><b>${i.name}</b> <small>(${i.category})</small></span><span>${formatMoney(i.price)} <button class="btn btn-danger" style="padding:4px 8px; font-size:0.7rem;" onclick="deleteMenuItem(${i.id})">X</button></span>`;
+                list.appendChild(el);
+            });
+        }
+
+        // --- CUSTOMER ---
+        function connectToKitchen(aid, atable) {
+            const id = (aid || $('join-id').value).trim().toUpperCase(); const table = atable || $('join-table').value;
+            if(!id || !table) return toast("Enter details");
+            $('landing-btns').classList.add('hidden'); $('landing-loader').classList.remove('hidden');
+            app.table = table; const peer = new Peer();
+            peer.on('error', () => { $('landing-loader').innerText = "Kitchen Not Found"; $('landing-btns').classList.remove('hidden'); });
+            peer.on('open', () => {
+                const conn = peer.connect(id);
+                conn.on('open', () => { app.conn = conn; $('join-modal').close(); switchView('view-customer'); $('cust-table-num').innerText = table; });
+                conn.on('data', d => { if(d.type==='SYNC_MENU') renderCustomerMenu(d.data); if(d.type==='STATUS_UPDATE') { if(d.status==='paid') { app.activeOrder=null; toast("Order Complete"); } else updateTracker(d.status); } });
+            });
+        }
+        function renderCustomerMenu(menu) {
+            const container = $('cust-menu-list'); container.innerHTML = ''; const grouped = {};
+            menu.forEach(item => { const cat = item.category || 'Others'; if(!grouped[cat]) grouped[cat] = []; grouped[cat].push(item); });
+            for (const [cat, items] of Object.entries(grouped)) {
+                const h = document.createElement('div'); h.className = 'category-header'; h.innerText = cat; container.appendChild(h);
+                items.forEach(item => {
+                    const el = document.createElement('div'); el.className = 'menu-list-item';
+                    el.innerHTML = `<div><div class="item-name">${item.name}</div><div class="item-price">${formatMoney(item.price)}</div></div><div class="add-btn-small" onclick="addToCart('${item.name}', ${item.price})">+</div>`;
+                    container.appendChild(el);
+                });
+            }
+        }
+        function addToCart(name, price) { app.cart.push({name, price}); updateCartUI(); toast("Added"); }
+        function updateCartUI() { $('cart-qty').innerText = app.cart.length; $('cart-total').innerText = formatMoney(app.cart.reduce((a,b)=>a+b.price,0)); $('cart-float').classList.toggle('hidden', app.cart.length===0); }
+        function openCartModal() {
+            const list = $('cart-items-list'); list.innerHTML=''; const counts = {}; app.cart.forEach(x=>{counts[x.name]=(counts[x.name]||0)+1});
+            [...new Set(app.cart.map(x=>x.name))].forEach(n => { const p = app.cart.find(x=>x.name===n).price; list.innerHTML += `<li style="display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px dashed #eee"><span>${counts[n]} x ${n}</span> <span>${formatMoney(p*counts[n])}</span></li>`; });
+            $('cart-modal-total').innerText = $('cart-total').innerText; $('cart-modal').showModal();
+        }
+        function submitOrder() {
+            if(!app.conn) return toast("Disconnected");
+            const summary = []; app.cart.forEach(i=>{ let e=summary.find(x=>x.name===i.name); if(e)e.qty++; else summary.push({...i, qty:1}); });
+            app.conn.send({type:'NEW_ORDER', table:app.table, items:summary, total:app.cart.reduce((a,b)=>a+b.price,0)});
+            app.activeOrder = 'pending'; app.cart=[]; updateCartUI(); $('cart-modal').close(); showTracker();
+        }
+        function showTracker() { if(!app.activeOrder) return toast("No active order"); $('track-modal').showModal(); updateTracker(app.activeOrder); }
+        function updateTracker(status) {
+            app.activeOrder = status; const steps = ['pending','cooking','ready','paid']; const labels = ['Sent','Cooking','Ready','Paid'];
+            $('tracker-steps').innerHTML = steps.map((s,i) => `<div style="display:flex; align-items:center; gap:15px; margin-bottom:20px; opacity:${steps.indexOf(status)>=i?1:0.3}"><div style="width:15px; height:15px; border-radius:50%; background:${steps.indexOf(status)>=i?'#10b981':'#cbd5e1'}"></div><b>${labels[i]}</b></div>`).join('');
+        }
+
+        // --- SYSTEM ---
+        function saveData() { if(app.role==='admin') { localStorage.setItem('ro_v6_menu', JSON.stringify(app.menu)); localStorage.setItem('ro_v6_history', JSON.stringify(app.history)); } }
+        function loadData() { if(localStorage.getItem('ro_v6_menu')) app.menu=JSON.parse(localStorage.getItem('ro_v6_menu')); if(localStorage.getItem('ro_v6_history')) app.history=JSON.parse(localStorage.getItem('ro_v6_history')); }
+        function factoryReset() { if(confirm("FULL RESET?")) { localStorage.clear(); location.reload(); } }
+        function switchView(v) { document.querySelectorAll('main').forEach(x=>x.classList.add('hidden')); $(v).classList.remove('hidden'); }
+        function switchAdminTab(t) { ['orders','menu','settings', 'stats'].forEach(x=>$(`tab-${x}`).classList.add('hidden')); ['orders','menu','settings', 'stats'].forEach(x=>$(`tab-btn-${x}`).classList.remove('active')); $(`tab-${t}`).classList.remove('hidden'); $(`tab-btn-${t}`).classList.add('active'); }
+        function generateTableQR() { const n = $('gen-table-num').value; if(!n) return; $('table-qr-display').style.display='block'; $('qrcode-table').innerHTML=''; new QRCode($('qrcode-table'), { text: `${location.href.split('?')[0]}?id=${app.id}&table=${n}`, width:150, height:150 }); }
+
+        window.onload = () => { const p = new URLSearchParams(location.search); if(p.get('id') && p.get('table')) setTimeout(()=>connectToKitchen(p.get('id'), p.get('table')), 1000); }
+    </script>
+</body>
+</html>
